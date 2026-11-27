@@ -38,6 +38,9 @@ testset("take") do
   @test take(list(1,2,3), 1) == list(1)
   @test take(list(1,2,3), 2) == list(1,2)
   @test rest(take(list(1,2), 1)) == EOS
+  # The end of a part is empty of the same type of value, so a value can go on it
+  @test prepend(rest(take(list("a","b"), 1)), "c") == list("c")
+  @test prepend(take(list("a"), 0), "c") == list("c")
 end
 
 testset("skip") do
@@ -81,6 +84,11 @@ testset("map") do
   @test map(identity, list(1,2,3)) == list(1,2,3)
   @test map(vcat, Cons(1), Cons(2), Cons(3)) == list([1,2,3])
   @test map(tuple, Cons(1), Cons(2), Cons(3)) == list((1,2,3))
+  # A sequence that ends in a Path keeps its order: a part of one, and two joined
+  p = convert(Path, ("a","b","c"))
+  @test map(uppercase, p) == list("A","B","C")
+  @test map(uppercase, p[1:2]) == list("A","B")
+  @test map(uppercase, cat(p[1:2], convert(Path, ("d","e")))) == list("A","B","D","E")
 end
 
 testset("filter") do
@@ -137,6 +145,7 @@ testset("pop") do
   @test pop(list(1,2,3)) == list(1,2)
   @test pop(list(1,2,3), 2) == list(1)
   @test pop(list(1,2,3), 0) == list(1,2,3)
+  @test pop(convert(Path, ("a","b","c"))[1:2]) == list("a")
 end
 
 testset("Path") do

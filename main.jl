@@ -86,15 +86,16 @@ struct Take{T} <: Sequence{T}
 end
 
 Base.first(t::Take) = first(t.s)
-rest(t::Take) = begin
-  t.n <= 1 && return EOS
+# The end of a part holds values of the same type, so a value can go on it, as `pop` does
+rest(t::Take{T}) where T = begin
+  t.n <= 1 && return EmptySequence{T}(Cons{T})
   r = rest(t.s)
   isempty(r) && throw(BoundsError())
   Take(t.n - 1, r)
 end
 
 "Create a copy of `s` with a length == n"
-take(s::Sequence, n::Int) = n < 1 ? EOS : Take(n, s)
+take(s::Sequence, n::Int) = n < 1 ? EmptySequence{eltype(s)}(Cons{eltype(s)}) : Take(n, s)
 
 "Skip `n` items from the front of `s`"
 Base.skip(s::Sequence, n::Integer) = n == 0 ? s : skip(rest(s), n - 1)
@@ -149,13 +150,18 @@ Base.cat(a::EmptySequence, b::Sequence) = b
 Base.cat(a::EmptySequence, b::EmptySequence) = a
 
 Base.map(f::Function, s::EmptySequence) = s
+# A sequence gives its first value first, so each value goes on the front of what the rest makes.
+# A sequence that ends in a Path, like a part of one or two joined, does too: the Path that the
+# rest makes takes the value at its front, not at its end.
 Base.map(f::Function, s::Sequence) = begin
-  head, tail = step(s)
+  head, tail = iterate(s)
   x = f(head)
-  isempty(tail) || return push(map(f, tail), x)
-  eltype = typeof(x)
-  T = tail.default_type.name.wrapper{eltype}
-  T(x, EmptySequence{eltype}(T))
+  isempty(tail) ? single(tail, x) : prepend(map(f, tail), x)
+end
+"A sequence of the kind that the empty sequence `tail` makes, with only `x` in it"
+single(tail::EmptySequence, x) = begin
+  T = tail.default_type.name.wrapper{typeof(x)}
+  T(x, EmptySequence{typeof(x)}(T))
 end
 Base.map(f::Function, ss::Sequence...) = map(v -> f(v...), zip(ss...))
 
@@ -217,6 +223,12 @@ end
 
 Base.cat(a::Path{T}, b::Path{T}) where T = foldl(append, b, init=a)
 pop(a::Path) = a.parent
+
+# A Path is made from its last value, so each value goes on the end of what the values before it make
+Base.map(f::Function, p::Path) = begin
+  x = f(p.value)
+  isempty(p.parent) ? single(p.parent, x) : append(map(f, p.parent), x)
+end
 
 Base.first(p::Path) = begin
   while !isempty(p.parent)
